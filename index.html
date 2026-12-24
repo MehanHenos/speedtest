@@ -28,10 +28,13 @@ canvas{width:100%;height:90px;display:block}
 <h1>Line Test</h1>
 <p>Measures real transfers between your browser and a nearby Cloudflare server, using several connections at once.</p>
 <button id="go">Start test</button>
+<label style="margin-left:12px">Show speed in
+  <select id="unit" style="font:inherit;padding:8px;border-radius:8px"><option value="Mbps">Mbps</option><option value="MBps">MB/s</option></select>
+</label>
 <div id="status" role="status"></div>
 <div class="grid">
-  <section class="card"><div class="label">Download</div><div><span class="num" id="down">–</span> Mbps</div><canvas id="downG"></canvas><small id="downD"></small></section>
-  <section class="card"><div class="label">Upload</div><div><span class="num" id="up">–</span> Mbps</div><canvas id="upG"></canvas><small id="upD"></small></section>
+  <section class="card"><div class="label">Download</div><div><span class="num" id="down">–</span> <span class="unit">Mbps</span></div><canvas id="downG"></canvas><small id="downD"></small></section>
+  <section class="card"><div class="label">Upload</div><div><span class="num" id="up">–</span> <span class="unit">Mbps</span></div><canvas id="upG"></canvas><small id="upD"></small></section>
   <section class="card"><div class="label">Ping (HTTP round trip)</div><div><span class="num" id="ping">–</span> ms</div></section>
   <section class="card"><div class="label">Jitter</div><div><span class="num" id="jitter">–</span> ms</div></section>
 </div>
@@ -133,7 +136,7 @@ async function measure(kind) {
     }
     last = s.total; lastT = now;
     if (samples.length) {
-      $(kind).textContent = fmt(samples.at(-1));
+      shown[kind] = samples.at(-1); render();
       draw($(kind + "G"), samples, getComputedStyle($(kind)).color);
     }
   }
@@ -144,17 +147,32 @@ async function measure(kind) {
   if (s.error) throw s.error;
   if (!s.counted) throw new Error("No data got through in the test window.");
   const mbps = s.counted * 8 / ((SECONDS - WARMUP) * 1e6);
-  $(kind).textContent = fmt(mbps);
-  $(kind + "D").textContent = (mbps / 8).toFixed(2) + " MB/s · " + (s.total / 1e6).toFixed(0) + " MB transferred";
+  shown[kind] = mbps; used[kind] = s.total / 1e6; render();
   return mbps;
 }
 
 const fmt = v => v >= 100 ? v.toFixed(0) : v.toFixed(1);
 
+// Speeds are stored in Mbps; MB/s is the same figure divided by 8.
+const shown = { down: null, up: null }, used = { down: null, up: null };
+function render() {
+  const bytes = $("unit").value === "MBps";
+  document.querySelectorAll(".unit").forEach(e => e.textContent = bytes ? "MB/s" : "Mbps");
+  for (const k of ["down", "up"]) {
+    const v = shown[k];
+    $(k).textContent = v === null ? "–" : fmt(bytes ? v / 8 : v);
+    $(k + "D").textContent = used[k] === null ? "" :
+      (bytes ? fmt(v) + " Mbps" : fmt(v / 8) + " MB/s") + " · " + used[k].toFixed(0) + " MB transferred";
+  }
+}
+try { if (localStorage.getItem("unit") === "MBps") $("unit").value = "MBps"; } catch {}
+$("unit").addEventListener("change", () => { try { localStorage.setItem("unit", $("unit").value); } catch {} render(); });
+render();
+
 async function run() {
   $("go").disabled = true;
-  for (const id of ["down", "up", "ping", "jitter"]) $(id).textContent = "–";
-  for (const id of ["downD", "upD"]) $(id).textContent = "";
+  shown.down = shown.up = used.down = used.up = null; render();
+  for (const id of ["ping", "jitter"]) $(id).textContent = "–";
   for (const id of ["downG", "upG"]) $(id).width = $(id).width;
   try {
     $("status").textContent = "Checking ping…";
