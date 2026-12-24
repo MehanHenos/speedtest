@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Line Test: download and upload speed</title>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--ink:#14202b;--mute:#5b6875;--line:#dbe1e7;--down:#0b7285;--up:#b4530a}
+@media(prefers-color-scheme:dark){:root{--bg:#0f151b;--card:#18212a;--ink:#e8eef3;--mute:#9aa8b5;--line:#2b3742;--down:#4cc3d6;--up:#f0a052}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:32px 16px}
+h1{margin:0 0 4px;font-size:1.6rem}
+p{color:var(--mute);margin:4px 0 16px}
+button{font:inherit;font-weight:600;padding:12px 28px;border:0;border-radius:8px;background:var(--ink);color:var(--bg);cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:20px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.label{color:var(--mute);font-size:.9rem}
+.num{font-size:2.8rem;font-weight:700;font-variant-numeric:tabular-nums}
+#down{color:var(--down)}#up{color:var(--up)}
+small{color:var(--mute)}
+canvas{width:100%;height:90px;display:block}
+#status{min-height:1.5em;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>Line Test</h1>
+<p>Measures real transfers between your browser and a nearby Cloudflare server, using several connections at once.</p>
+<button id="go">Start test</button>
+<div id="status" role="status"></div>
+<div class="grid">
+  <section class="card"><div class="label">Download</div><div><span class="num" id="down">–</span> Mbps</div><canvas id="downG"></canvas><small id="downD"></small></section>
+  <section class="card"><div class="label">Upload</div><div><span class="num" id="up">–</span> Mbps</div><canvas id="upG"></canvas><small id="upD"></small></section>
+  <section class="card"><div class="label">Ping (HTTP round trip)</div><div><span class="num" id="ping">–</span> ms</div></section>
+  <section class="card"><div class="label">Jitter</div><div><span class="num" id="jitter">–</span> ms</div></section>
+</div>
+<small>A test uses real data: roughly 12 to 15 MB for every 10 Mbps of speed, in each direction. Take care on a capped or metered plan.</small>
+</main>
+<script>
+"use strict";
+// Point this at another server with the same /__down and /__up routes if you like.
+const SERVER = window.SPEED_SERVER || "https://speed.cloudflare.com";
+const SECONDS = 10, WARMUP = 2;          // the first 2 s (TCP ramp-up) are not counted
+const STREAMS = { down: 6, up: 4 };
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const url = path => SERVER + path + (path.includes("?") ? "&" : "?") + "r=" + Math.random();
+
+async function ping() {
+  const times = [];
+  for (let i = 0; i < 12; i++) {
+    const t = performance.now();
+    const res = await fetch(url("/__down?bytes=0"), { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error("Server answered " + res.status);
+    await res.arrayBuffer();
+    if (i) times.push(performance.now() - t);   // drop the first: it includes connection setup
+  }
+  const jitter = times.slice(1).reduce((s, v, i) => s + Math.abs(v - times[i]), 0) / (times.length - 1);
+  times.sort((a, b) => a - b);
+  return { ping: times[times.length >> 1], jitter };
+}
+
+function draw(canvas, data, color) {
+  const w = canvas.width = canvas.clientWidth * 2, h = canvas.height = 180;
+  const c = canvas.getContext("2d"), max = Math.max(...data, 1);
+  c.strokeStyle = color; c.lineWidth = 4; c.beginPath();
+  data.forEach((v, i) => c.lineTo(i / Math.max(data.length - 1, 1) * w, h - 4 - v / max * (h - 8)));
+  c.stroke();
+}
+
+// Download: count bytes as they arrive.
+async function downWorker(s) {
+  let size = 1e6;
+  while (!s.stop.signal.aborted) {
+    const t = performance.now();
+    const res = await fetch(url("/__down?bytes=" + size), { cache: "no-store", signal: s.stop.signal });
+    if (!res.ok) throw new Error("Server answered " + res.status);
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      s.total += value.length;
+      const now = performance.now();
+      if (now >= s.from && now <= s.to) s.counted += value.length;
+    }
+    // aim for requests of about 2 s; stay under the server's per-request cap
+    const took = (performance.now() - t) / 1000;
+    size = Math.round(Math.min(5e7, Math.max(1e5, size * Math.min(4, 2 / took))));
+  }
+}
+
+// Upload: count only bytes the server has acknowledged.
+const junk = new Uint8Array(2.5e7);
+for (let i = 0; i < junk.length; i += 65536) crypto.getRandomValues(junk.subarray(i, i + 65536));
+
+async function upWorker(s) {
+  let size = 1e5;
+  while (performance.now() < s.to && !s.stop.signal.aborted) {
+    const t = performance.now();
+    const res = await fetch(url("/__up"), {
+      method: "POST", body: new Blob([junk.subarray(0, size)], { type: "text/plain" }),
+      cache: "no-store", signal: s.hard.signal
+    });
+    if (!res.ok) throw new Error("Server answered " + res.status);
+    await res.arrayBuffer();
+    const end = performance.now();
+    s.total += size;
+    // credit the share of this request that fell inside the measured window
+    const overlap = Math.max(0, Math.min(end, s.to) - Math.max(t, s.from));
+    s.counted += size * overlap / (end - t);
+    size = Math.round(Math.min(junk.length, Math.max(5e4, size * Math.min(4, 1 / ((end - t) / 1000)))));
+  }
+}
+
+async function measure(kind) {
+  const start = performance.now();
+  const s = { total: 0, counted: 0, from: start + WARMUP * 1000, to: start + SECONDS * 1000,
+              stop: new AbortController(), hard: new AbortController(), error: null };
+  const worker = kind === "down" ? downWorker : upWorker;
+  const jobs = Array.from({ length: STREAMS[kind] }, () => worker(s).catch(e => {
+    if (e.name !== "AbortError") { s.error = e; s.stop.abort(); s.hard.abort(); }
+  }));
+  const samples = [];
+  let last = 0, lastT = start;
+  while (performance.now() < s.to && !s.error) {
+    await sleep(250);
+    const now = performance.now();
+    if (kind === "down") {
+      samples.push((s.total - last) * 8 / (now - lastT) / 1000);
+    } else if (s.total) {
+      samples.push(s.total * 8 / (now - start) / 1000);
+    }
+    last = s.total; lastT = now;
+    if (samples.length) {
+      $(kind).textContent = fmt(samples.at(-1));
+      draw($(kind + "G"), samples, getComputedStyle($(kind)).color);
+    }
+  }
+  s.stop.abort();                                   // ends downloads
+  const cutoff = setTimeout(() => s.hard.abort(), 8000); // lets last uploads finish
+  await Promise.all(jobs);
+  clearTimeout(cutoff);
+  if (s.error) throw s.error;
+  if (!s.counted) throw new Error("No data got through in the test window.");
+  const mbps = s.counted * 8 / ((SECONDS - WARMUP) * 1e6);
+  $(kind).textContent = fmt(mbps);
+  $(kind + "D").textContent = (mbps / 8).toFixed(2) + " MB/s · " + (s.total / 1e6).toFixed(0) + " MB transferred";
+  return mbps;
+}
+
+const fmt = v => v >= 100 ? v.toFixed(0) : v.toFixed(1);
+
+async function run() {
+  $("go").disabled = true;
+  for (const id of ["down", "up", "ping", "jitter"]) $(id).textContent = "–";
+  for (const id of ["downD", "upD"]) $(id).textContent = "";
+  for (const id of ["downG", "upG"]) $(id).width = $(id).width;
+  try {
+    $("status").textContent = "Checking ping…";
+    const p = await ping();
+    $("ping").textContent = p.ping.toFixed(0);
+    $("jitter").textContent = p.jitter.toFixed(1);
+    $("status").textContent = "Testing download…";
+    await measure("down");
+    $("status").textContent = "Testing upload…";
+    await measure("up");
+    $("status").textContent = "Done.";
+  } catch (e) {
+    $("status").textContent = "Test failed: " + e.message + " The server may be blocked or limiting requests; try again in a few minutes.";
+  }
+  $("go").disabled = false;
+  $("go").textContent = "Test again";
+}
+$("go").addEventListener("click", run);
+</script>
+</body>
+</html>
