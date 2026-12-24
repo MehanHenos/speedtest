@@ -45,7 +45,7 @@ canvas{width:100%;height:90px;display:block}
 // Point this at another server with the same /__down and /__up routes if you like.
 const SERVER = window.SPEED_SERVER || "https://speed.cloudflare.com";
 const SECONDS = 10, WARMUP = 2;          // the first 2 s (TCP ramp-up) are not counted
-const STREAMS = { down: 6, up: 4 };
+const STREAMS = { down: 6, up: 8 };
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const url = path => SERVER + path + (path.includes("?") ? "&" : "?") + "r=" + Math.random();
@@ -112,7 +112,7 @@ async function upWorker(s) {
     // credit the share of this request that fell inside the measured window
     const overlap = Math.max(0, Math.min(end, s.to) - Math.max(t, s.from));
     s.counted += size * overlap / (end - t);
-    size = Math.round(Math.min(junk.length, Math.max(5e4, size * Math.min(4, 1 / ((end - t) / 1000)))));
+    size = Math.round(Math.min(junk.length, Math.max(5e4, size * Math.min(4, 2 / ((end - t) / 1000)))));
   }
 }
 
