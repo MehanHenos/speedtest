@@ -4,41 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Line Test: download and upload speed</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f3f5f7;--card:#fff;--ink:#14202b;--mute:#5b6875;--line:#dbe1e7;--down:#0b7285;--up:#b4530a}
-@media(prefers-color-scheme:dark){:root{--bg:#0f151b;--card:#18212a;--ink:#e8eef3;--mute:#9aa8b5;--line:#2b3742;--down:#4cc3d6;--up:#f0a052}}
+:root{color-scheme:dark;--bg:#070b1f;--panel:#0e1535;--ink:#eaf0ff;--mute:#93a0cc;--line:#26315f;--down:#4de8ff;--up:#c08bff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:32px 16px}
-h1{margin:0 0 4px;font-size:1.6rem}
-p{color:var(--mute);margin:4px 0 16px}
-button{font:inherit;font-weight:600;padding:12px 28px;border:0;border-radius:8px;background:var(--ink);color:var(--bg);cursor:pointer}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:20px 0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
-.label{color:var(--mute);font-size:.9rem}
-.num{font-size:2.8rem;font-weight:700;font-variant-numeric:tabular-nums}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.5 "Chakra Petch",system-ui,sans-serif;
+  background:radial-gradient(ellipse 90% 55% at 50% 22%,#17245c,transparent),var(--bg)}
+main{max-width:680px;margin:0 auto;padding:24px 16px 40px;text-align:center}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left}
+h1{margin:0;font-size:1.25rem;font-weight:600}
+select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.dial{position:relative;max-width:420px;margin:20px auto 0;--c:var(--down)}
+.dial svg{display:block;width:100%}
+.tick{stroke:var(--line);stroke-width:4;stroke-linecap:round}
+.tick.on{stroke:var(--c);filter:drop-shadow(0 0 4px var(--c))}
+.dial text{fill:var(--mute);font-size:13px}
+.read{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center}
+#big{font-size:clamp(3rem,15vw,4.8rem);font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+#which{color:var(--c);min-height:1.5em}
+button{font:600 1.1rem "Chakra Petch",system-ui,sans-serif;padding:14px 48px;border:1px solid var(--down);border-radius:40px;
+  background:transparent;color:var(--ink);cursor:pointer;box-shadow:0 0 18px #4de8ff55,inset 0 0 18px #4de8ff33}
+button:hover:not(:disabled){background:#4de8ff22}
+button:disabled{opacity:.45;cursor:default;box-shadow:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#status{min-height:1.5em;margin:10px 0 18px;color:var(--mute)}
+.results{display:grid;grid-template-columns:1fr 1fr;text-align:left;border-block:1px solid var(--line)}
+.results section{padding:16px 14px;min-width:0}
+.results section+section{border-left:1px solid var(--line)}
+.num{font-size:2.2rem;font-weight:600;font-variant-numeric:tabular-nums}
 #down{color:var(--down)}#up{color:var(--up)}
-small{color:var(--mute)}
-canvas{width:100%;height:90px;display:block}
-#status{min-height:1.5em;margin-top:12px}
+canvas{width:100%;height:64px;display:block;margin:6px 0}
+small,.label,.unit,.lat,footer{color:var(--mute)}
+.lat{display:flex;justify-content:center;gap:32px;padding:14px 0}
+.lat b{color:var(--ink);font-size:1.3rem;font-weight:600}
+footer{font-size:.85rem;max-width:46ch;margin:8px auto 0}
 </style>
 </head>
 <body>
 <main>
-<h1>Line Test</h1>
-<p>Measures real transfers between your browser and a nearby Cloudflare server, using several connections at once.</p>
-<button id="go">Start test</button>
-<label style="margin-left:12px">Show speed in
-  <select id="unit" style="font:inherit;padding:8px;border-radius:8px"><option value="Mbps">Mbps</option><option value="MBps">MB/s</option></select>
-</label>
-<div id="status" role="status"></div>
-<div class="grid">
-  <section class="card"><div class="label">Download</div><div><span class="num" id="down">–</span> <span class="unit">Mbps</span></div><canvas id="downG"></canvas><small id="downD"></small></section>
-  <section class="card"><div class="label">Upload</div><div><span class="num" id="up">–</span> <span class="unit">Mbps</span></div><canvas id="upG"></canvas><small id="upD"></small></section>
-  <section class="card"><div class="label">Ping (HTTP round trip)</div><div><span class="num" id="ping">–</span> ms</div></section>
-  <section class="card"><div class="label">Jitter</div><div><span class="num" id="jitter">–</span> ms</div></section>
+<header>
+  <h1>Line Test</h1>
+  <label>Show speed in <select id="unit"><option value="Mbps">Mbps</option><option value="MBps">MB/s</option></select></label>
+</header>
+<div class="dial" id="dial">
+  <svg id="gauge" viewBox="0 0 360 320" aria-hidden="true"></svg>
+  <div class="read"><div id="which">Ready</div><div id="big">0</div><div class="unit">Mbps</div></div>
 </div>
-<small>A test uses real data: roughly 12 to 15 MB for every 10 Mbps of speed, in each direction. Take care on a capped or metered plan.</small>
+<button id="go">Start test</button>
+<div id="status" role="status"></div>
+<div class="results">
+  <section><div class="label">Download</div><div><span class="num" id="down">–</span> <span class="unit">Mbps</span></div><canvas id="downG"></canvas><small id="downD"></small></section>
+  <section><div class="label">Upload</div><div><span class="num" id="up">–</span> <span class="unit">Mbps</span></div><canvas id="upG"></canvas><small id="upD"></small></section>
+</div>
+<div class="lat"><span>Ping <b id="ping">–</b> ms</span><span>Jitter <b id="jitter">–</b> ms</span></div>
+<footer>Real transfers with a nearby Cloudflare server. A test uses roughly 12 to 15 MB for every 10 Mbps of speed, in each direction.</footer>
 </main>
 <script>
 "use strict";
@@ -136,7 +156,7 @@ async function measure(kind) {
     }
     last = s.total; lastT = now;
     if (samples.length) {
-      shown[kind] = samples.at(-1); render();
+      shown[kind] = samples.at(-1); render(); dial(shown[kind]);
       draw($(kind + "G"), samples, getComputedStyle($(kind)).color);
     }
   }
@@ -147,11 +167,38 @@ async function measure(kind) {
   if (s.error) throw s.error;
   if (!s.counted) throw new Error("No data got through in the test window.");
   const mbps = s.counted * 8 / ((SECONDS - WARMUP) * 1e6);
-  shown[kind] = mbps; used[kind] = s.total / 1e6; render();
+  shown[kind] = mbps; used[kind] = s.total / 1e6; render(); dial(mbps);
   return mbps;
 }
 
 const fmt = v => v >= 100 ? v.toFixed(0) : v.toFixed(1);
+
+// Dial: evenly spaced labels on an uneven scale, so slow and fast lines both move it.
+const STOPS = [0, 10, 50, 100, 250, 500, 1000, 2000], TICKS = 64;
+const at = (f, r) => { const a = (135 + 270 * f) * Math.PI / 180; return [180 + r * Math.cos(a), 175 + r * Math.sin(a)]; };
+$("gauge").innerHTML = Array.from({ length: TICKS }, (_, i) => {
+  const [x1, y1] = at(i / (TICKS - 1), 136), [x2, y2] = at(i / (TICKS - 1), 154);
+  return `<line class="tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+}).join("") + STOPS.map((v, i) => {
+  const [x, y] = at(i / (STOPS.length - 1), 116);
+  return `<text x="${x}" y="${y + 4}" text-anchor="middle" data-v="${v}">${v}</text>`;
+}).join("");
+let dialValue = 0;
+function dial(mbps = dialValue) {
+  dialValue = mbps;
+  const bytes = $("unit").value === "MBps", div = bytes ? 8 : 1;
+  let i = STOPS.findIndex(s => mbps <= s);
+  if (i < 0) i = STOPS.length - 1;
+  const f = i ? (i - 1 + Math.min(1, (mbps - STOPS[i - 1]) / (STOPS[i] - STOPS[i - 1]))) / (STOPS.length - 1) : 0;
+  const on = mbps > 0 ? Math.round(f * (TICKS - 1)) + 1 : 0;
+  document.querySelectorAll(".tick").forEach((t, n) => t.classList.toggle("on", n < on));
+  document.querySelectorAll("#gauge text").forEach(t => t.textContent = +(t.dataset.v / div).toFixed(div > 1 && t.dataset.v < 100 ? 1 : 0));
+  $("big").textContent = mbps ? fmt(mbps / div) : "0";
+}
+function phase(kind, label) {
+  $("which").textContent = label;
+  $("dial").style.setProperty("--c", "var(--" + kind + ")");
+}
 
 // Speeds are stored in Mbps; MB/s is the same figure divided by 8.
 const shown = { down: null, up: null }, used = { down: null, up: null };
@@ -164,6 +211,7 @@ function render() {
     $(k + "D").textContent = used[k] === null ? "" :
       (bytes ? fmt(v) + " Mbps" : fmt(v / 8) + " MB/s") + " · " + used[k].toFixed(0) + " MB transferred";
   }
+  dial();
 }
 try { if (localStorage.getItem("unit") === "MBps") $("unit").value = "MBps"; } catch {}
 $("unit").addEventListener("change", () => { try { localStorage.setItem("unit", $("unit").value); } catch {} render(); });
@@ -171,7 +219,7 @@ render();
 
 async function run() {
   $("go").disabled = true;
-  shown.down = shown.up = used.down = used.up = null; render();
+  shown.down = shown.up = used.down = used.up = null; render(); phase("down", "Ping"); dial(0);
   for (const id of ["ping", "jitter"]) $(id).textContent = "–";
   for (const id of ["downG", "upG"]) $(id).width = $(id).width;
   try {
@@ -179,12 +227,13 @@ async function run() {
     const p = await ping();
     $("ping").textContent = p.ping.toFixed(0);
     $("jitter").textContent = p.jitter.toFixed(1);
-    $("status").textContent = "Testing download…";
+    $("status").textContent = "Testing download…"; phase("down", "Download"); dial(0);
     await measure("down");
-    $("status").textContent = "Testing upload…";
+    $("status").textContent = "Testing upload…"; phase("up", "Upload"); dial(0);
     await measure("up");
-    $("status").textContent = "Done.";
+    $("status").textContent = "Done."; phase("down", "Download"); dial(shown.down);
   } catch (e) {
+    phase("down", "Stopped"); dial(0);
     $("status").textContent = "Test failed: " + e.message + " The server may be blocked or limiting requests; try again in a few minutes.";
   }
   $("go").disabled = false;
